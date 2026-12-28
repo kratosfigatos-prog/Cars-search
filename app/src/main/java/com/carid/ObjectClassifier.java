@@ -39,14 +39,16 @@ public class ObjectClassifier {
             input.put((byte) (p & 0xFF));
         }
 
-        float[][] output = new float[1][labels.size()];
+        // Выход модели — UINT8, размер 1 x labels.size()
+        byte[][] output = new byte[1][labels.size()];
         interpreter.run(input, output);
 
         List<Result> results = new ArrayList<>();
         for (int i = 0; i < labels.size(); i++) {
             Result r = new Result();
             r.label = labels.get(i);
-            r.confidence = output[0][i];
+            // uint8 -> вероятность: значение / 255.0
+            r.confidence = (output[0][i] & 0xFF) / 255.0f;
             results.add(r);
         }
         results.sort((a, b) -> Float.compare(b.confidence, a.confidence));
