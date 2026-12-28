@@ -32,8 +32,16 @@ public class MainActivity extends Activity {
         Button camera = new Button(this);
         camera.setText("Сфоткать машину");
         camera.setOnClickListener(v -> {
-            Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
-            startActivityForResult(i, REQ_CAMERA);
+            try {
+                Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                if (i.resolveActivity(getPackageManager()) != null) {
+                    startActivityForResult(i, REQ_CAMERA);
+                } else {
+                    result.setText("Камера недоступна. Используй галерею.");
+                }
+            } catch (Exception e) {
+                result.setText("Ошибка запуска камеры: " + e.getMessage());
+            }
         });
 
         Button gallery = new Button(this);
@@ -69,36 +77,52 @@ public class MainActivity extends Activity {
         Bitmap bmp = null;
         if (req == REQ_PICK) {
             Uri uri = data.getData();
-            try (InputStream in = getContentResolver().openInputStream(uri)) {
-                bmp = BitmapFactory.decodeStream(in);
-            } catch (Exception ignored) {}
+            if (uri != null) {
+                try (InputStream in = getContentResolver().openInputStream(uri)) {
+                    bmp = BitmapFactory.decodeStream(in);
+                } catch (Exception ignored) {}
+            }
         } else if (req == REQ_CAMERA) {
-            bmp = (Bitmap) data.getExtras().get("data");
+            try {
+                Bundle extras = data.getExtras();
+                if (extras != null) {
+                    Object obj = extras.get("data");
+                    if (obj instanceof Bitmap) bmp = (Bitmap) obj;
+                }
+            } catch (Exception ignored) {}
+            if (bmp == null) {
+                result.setText("Камера не вернула изображение. Используй галерею.");
+                return;
+            }
         }
         if (bmp == null) return;
 
         preview.setImageBitmap(bmp);
         final Bitmap finalBmp = bmp;
         new Thread(() -> {
-            List<ObjectClassifier.Result> results = classifier.classify(finalBmp);
-            StringBuilder sb = new StringBuilder();
-            boolean foundVehicle = false;
-            for (ObjectClassifier.Result r : results) {
-                if (!PriceLookup.isVehicle(r.label)) continue;
-                foundVehicle = true;
-                int[] range = PriceLookup.range(r.label);
-                sb.append(String.format(Locale.US,
-                    "%s — %.1f%%\n  цена: %,d – %,d ₽\n\n",
-                    r.label, r.confidence * 100, range[0], range[1]));
-            }
-            if (!foundVehicle) {
-                sb.append("На фото не распознана машина.\nПопробуй снять целиком, сбоку или спереди.\n\nТоп классов:\n");
+            try {
+                List<ObjectClassifier.Result> results = classifier.classify(finalBmp);
+                StringBuilder sb = new StringBuilder();
+                boolean foundVehicle = false;
                 for (ObjectClassifier.Result r : results) {
-                    sb.append(String.format(Locale.US, "%s — %.1f%%\n",
-                        r.label, r.confidence * 100));
+                    if (!PriceLookup.isVehicle(r.label)) continue;
+                    foundVehicle = true;
+                    int[] range = PriceLookup.range(r.label);
+                    sb.append(String.format(Locale.US,
+                        "%s — %.1f%%\n  цена: %,d – %,d ₽\n\n",
+                        r.label, r.confidence * 100, range[0], range[1]));
                 }
+                if (!foundVehicle) {
+                    sb.append("На фото не распознана машина.\nПопробуй снять целиком, сбоку или спереди.\n\nТоп классов:\n");
+                    for (ObjectClassifier.Result r : results) {
+                        sb.append(String.format(Locale.US, "%s — %.1f%%\n",
+                            r.label, r.confidence * 100));
+                    }
+                }
+                ui.post(() -> result.setText(sb.toString()));
+            } catch (Exception e) {
+                ui.post(() -> result.setText("Ошибка классификации: " + e.getMessage()));
             }
-            ui.post(() -> result.setText(sb.toString()));
         }).start();
     }
 }
