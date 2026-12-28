@@ -27,15 +27,16 @@ public class ObjectClassifier {
 
     public List<Result> classify(Bitmap bmp) {
         Bitmap resized = Bitmap.createScaledBitmap(bmp, INPUT_SIZE, INPUT_SIZE, true);
-        ByteBuffer input = ByteBuffer.allocateDirect(4 * INPUT_SIZE * INPUT_SIZE * 3);
+
+        ByteBuffer input = ByteBuffer.allocateDirect(INPUT_SIZE * INPUT_SIZE * 3);
         input.order(ByteOrder.nativeOrder());
 
         int[] pixels = new int[INPUT_SIZE * INPUT_SIZE];
         resized.getPixels(pixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE);
         for (int p : pixels) {
-            input.putFloat((((p >> 16) & 0xFF) - 127.5f) / 127.5f);
-            input.putFloat((((p >> 8) & 0xFF) - 127.5f) / 127.5f);
-            input.putFloat(((p & 0xFF) - 127.5f) / 127.5f);
+            input.put((byte) ((p >> 16) & 0xFF));
+            input.put((byte) ((p >> 8) & 0xFF));
+            input.put((byte) (p & 0xFF));
         }
 
         float[][] output = new float[1][labels.size()];
